@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Armaty - Gra HTML5</title>
+  <style>
+    :root {
+      --bg-top: #87ceeb;
+      --bg-bottom: #d7f0ff;
+      --ground: #7dbb4b;
+      --ground-dark: #5d8f36;
+      --panel-bg: rgba(0, 0, 0, 0.45);
+      --panel-text: #ffffff;
+      --accent: #ffd166;
+      --button: #1f7aeb;
+      --button-active: #145ab0;
+      --danger: #f94144;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: #111;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    .game-wrap {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      background: linear-gradient(to bottom, var(--bg-top), var(--bg-bottom));
+    }
+
+    .hud {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: min(92vw, 620px);
+      display: flex;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      z-index: 10;
+      backdrop-filter: blur(4px);
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .hud span strong {
+      color: var(--accent);
+      font-size: 1.04rem;
+    }
+
+    .power-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 110px;
+      transform: translateX(-50%);
+      width: min(86vw, 420px);
+      height: 18px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      border-radius: 999px;
+      overflow: hidden;
+      z-index: 12;
+    }
+
+    .power-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2ddf6b, #f9c74f, #f94144);
+      transition: width 0.03s linear;
+    }
+
+    .charge-btn {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      width: min(32vw, 140px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: none;
+      background: radial-gradient(circle at 30% 30%, #4da3ff, var(--button));
+      color: #fff;
+      font-weight: 800;
+      font-size: clamp(0.9rem, 2vw, 1.15rem);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3), inset 0 -8px 0 rgba(0, 0, 0, 0.2);
+      z-index: 15;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .charge-btn:active,
+    .charge-btn.active {
+      background: radial-gradient(circle at 30% 30%, #3b92f0, var(--button-active));
+      transform: translateX(-50%) scale(0.97);
+    }
+
+    .hint {
+      position: fixed;
+      right: 12px;
+      bottom: 18px;
+      z-index: 11;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.35);
+      font-size: 0.86rem;
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      background: rgba(0, 0, 0, 0.52);
+      padding: 20px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      width: min(92vw, 480px);
+      border-radius: 16px;
+      background: #14213d;
+      color: #fff;
+      padding: 24px;
+      text-align: center;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.4);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 4vw, 2rem);
+    }
+
+    .card p {
+      margin: 8px 0;
+      line-height: 1.4;
+    }
+
+    .restart-btn {
+      margin-top: 14px;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 20px;
+      color: #fff;
+      font-weight: 800;
+      background: var(--danger);
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    @media (max-height: 520px) {
+      .power-wrap {
+        bottom: 84px;
+      }
+
+      .charge-btn {
+        width: 110px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrap">
+    <canvas id="gameCanvas" aria-label="Gra Armaty"></canvas>
+  </div>
+
+  <div class="hud" role="status" aria-live="polite">
+    <span>Runda: <strong id="roundText">1/10</strong></span>
+    <span>Wynik: <strong id="scoreText">0</strong></span>
+  </div>
+
+  <div class="power-wrap" aria-hidden="true">
+    <div id="powerBar" class="power-bar"></div>
+  </div>
+
+  <button id="chargeBtn" class="charge-btn" aria-label="Przytrzymaj aby naładować strzał">PRZYTRZYMAJ</button>
+  <div class="hint">Web: przytrzymaj <strong>Spację</strong> • Mobile: przytrzymaj przycisk</div>
+
+  <div id="endOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <h2>Koniec gry!</h2>
+      <p id="finalScoreText"></p>
+      <p id="summaryText"></p>
+      <button id="restartBtn" class="restart-btn">Zagraj ponownie</button>
+    </div>
+  </div>
+
+  <script>
+    // === Ustawienia gry ===
+    const TOTAL_ROUNDS = 10;
+    const GRAVITY = 1050; // px/s^2 (daje wyraźną parabolę)
+    const MAX_CHARGE_MS = 1600; // po tym czasie moc osiąga 100%
+    const MAX_PROJECTILE_SPEED = 920; // px/s
+    const SHOT_COOLDOWN_MS = 450; // krótkie opóźnienie przed kolejną rundą
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const roundText = document.getElementById('roundText');
+    const scoreText = document.getElementById('scoreText');
+    const powerBar = document.getElementById('powerBar');
+    const chargeBtn = document.getElementById('chargeBtn');
+    const endOverlay = document.getElementById('endOverlay');
+    const finalScoreText = document.getElementById('finalScoreText');
+    const summaryText = document.getElementById('summaryText');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // === Zmienne stanu ===
+    const game = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      groundY: 0,
+      cannon: {
+        x: 0,
+        y: 0,
+        barrelLength: 0,
+        angleRad: 0 // dynamiczny, lekko "oddycha"
+      },
+      projectile: {
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        radius: 8
+      },
+      target: {
+        x: 0,
+        y: 0,
+        radius: 24
+      },
+      round: 1,
+      score: 0,
+      isCharging: false,
+      chargeStart: 0,
+      chargePower01: 0,
+      waitingForNextRound: false,
+      gameOver: false,
+      roundScores: []
+    };
+
+    // Skalowanie canvas do DPR dla ostrzejszego renderu na mobile.
+    function resizeCanvas() {
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      game.width = window.innerWidth;
+      game.height = window.innerHeight;
+      canvas.width = Math.floor(game.width * dpr);
+      canvas.height = Math.floor(game.height * dpr);
+      canvas.style.width = `${game.width}px`;
+      canvas.style.height = `${game.height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Położenie ziemi i armaty zależne od rozmiaru okna.
+      game.groundY = Math.floor(game.height * 0.82);
+      game.cannon.x = Math.max(42, game.width * 0.12);
+      game.cannon.y = game.groundY;
+      game.cannon.barrelLength = Math.max(44, Math.min(78, game.width * 0.09));
+
+      // Zachowujemy cel w sensownych granicach po resize.
+      if (!game.target.x) {
+        spawnNewTarget();
+      } else {
+        const margin = Math.max(70, game.width * 0.08);
+        game.target.x = clamp(game.target.x, game.cannon.x + 180, game.width - margin);
+        game.target.y = game.groundY;
+      }
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    // Losowanie nowej pozycji celu przy ziemi po każdym strzale.
+    function spawnNewTarget() {
+      const leftBound = game.cannon.x + Math.max(200, game.width * 0.2);
+      const rightBound = game.width - Math.max(70, game.width * 0.08);
+      game.target.x = leftBound + Math.random() * Math.max(10, rightBound - leftBound);
+      game.target.y = game.groundY;
+      game.target.radius = Math.max(18, Math.min(30, game.width * 0.026));
+    }
+
+    // Rozpoczęcie ładowania mocy (Space lub przycisk dotykowy).
+    function startCharge() {
+      if (game.gameOver || game.projectile.active || game.waitingForNextRound || game.isCharging) return;
+      game.isCharging = true;
+      game.chargeStart = performance.now();
+      chargeBtn.classList.add('active');
+    }
+
+    // Zwolnienie przycisku: oddanie strzału z aktualną mocą.
+    function releaseCharge() {
+      if (!game.isCharging || game.gameOver || game.projectile.active || game.waitingForNextRound) return;
+      game.isCharging = false;
+      chargeBtn.classList.remove('active');
+
+      const heldMs = performance.now() - game.chargeStart;
+      const power01 = clamp(heldMs / MAX_CHARGE_MS, 0.08, 1);
+      game.chargePower01 = power01;
+      fireProjectile(power01);
+      powerBar.style.width = '0%';
+    }
+
+    function fireProjectile(power01) {
+      const angleDegBase = 40;
+      const angleDegVariation = 16;
+      // Lekki wpływ mocy na kąt, aby strzały były bardziej czytelne.
+      const shotAngleDeg = angleDegBase + (1 - power01) * angleDegVariation;
+      const angle = shotAngleDeg * Math.PI / 180;
+
+      const muzzleX = game.cannon.x + Math.cos(angle) * game.cannon.barrelLength;
+      const muzzleY = game.cannon.y - Math.sin(angle) * game.cannon.barrelLength;
+      const speed = MAX_PROJECTILE_SPEED * power01;
+
+      game.projectile.active = true;
+      game.projectile.x = muzzleX;
+      game.projectile.y = muzzleY;
+      game.projectile.vx = Math.cos(angle) * speed;
+      game.projectile.vy = -Math.sin(angle) * speed;
+    }
+
+    function scoreFromDistance(distance, targetRadius) {
+      // Maks. 100 pkt za środek celu, 0 pkt dla dystansu >= 3*promień.
+      const maxDist = targetRadius * 3;
+      const normalized = clamp(1 - distance / maxDist, 0, 1);
+      return Math.round(normalized * 100);
+    }
+
+    function endRound(points) {
+      game.score += points;
+      game.roundScores.push(points);
+      scoreText.textContent = String(game.score);
+
+      if (game.round >= TOTAL_ROUNDS) {
+        game.gameOver = true;
+        showEndOverlay();
+        return;
+      }
+
+      game.waitingForNextRound = true;
+      setTimeout(() => {
+        game.round += 1;
+        roundText.textContent = `${game.round}/${TOTAL_ROUNDS}`;
+        spawnNewTarget();
+        game.waitingForNextRound = false;
+      }, SHOT_COOLDOWN_MS);
+    }
+
+    function showEndOverlay() {
+      finalScoreText.textContent = `Twój końcowy wynik: ${game.score} pkt.`;
+      const average = (game.score / TOTAL_ROUNDS).toFixed(1);
+      const best = Math.max(...game.roundScores);
+      summaryText.textContent = `Średnio na rundę: ${average} pkt • Najlepszy strzał: ${best} pkt`;
+      endOverlay.classList.remove('hidden');
+    }
+
+    function resetGame() {
+      game.round = 1;
+      game.score = 0;
+      game.isCharging = false;
+      game.chargePower01 = 0;
+      game.projectile.active = false;
+      game.waitingForNextRound = false;
+      game.gameOver = false;
+      game.roundScores = [];
+
+      roundText.textContent = `1/${TOTAL_ROUNDS}`;
+      scoreText.textContent = '0';
+      powerBar.style.width = '0%';
+      endOverlay.classList.add('hidden');
+      spawnNewTarget();
+    }
+
+    function update(dt, now) {
+      // Delikatna animacja kąta armaty (oddech), gdy nie strzelamy.
+      if (!game.projectile.active && !game.isCharging) {
+        const base = 43;
+        const wave = Math.sin(now * 0.0018) * 2.8;
+        game.cannon.angleRad = (base + wave) * Math.PI / 180;
+      }
+
+      if (game.isCharging) {
+        const heldMs = now - game.chargeStart;
+        game.chargePower01 = clamp(heldMs / MAX_CHARGE_MS, 0, 1);
+        powerBar.style.width = `${(game.chargePower01 * 100).toFixed(1)}%`;
+      }
+
+      // Aktualizacja ruchu pocisku wg równań ruchu z grawitacją.
+      if (game.projectile.active) {
+        game.projectile.vy += GRAVITY * dt;
+        game.projectile.x += game.projectile.vx * dt;
+        game.projectile.y += game.projectile.vy * dt;
+
+        const hitGround = game.projectile.y + game.projectile.radius >= game.groundY;
+        const outOfScreen = game.projectile.x > game.width + 80 || game.projectile.y > game.height + 80;
+
+        if (hitGround || outOfScreen) {
+          const impactX = clamp(game.projectile.x, 0, game.width);
+          const distToCenter = Math.abs(impactX - game.target.x);
+          const points = scoreFromDistance(distToCenter, game.target.radius);
+
+          game.projectile.active = false;
+          endRound(points);
+        }
+      }
+    }
+
+    function drawBackground() {
+      // Niebo + ziemia + proste chmury i wzgórza dla wrażenia "animowanej" sceny.
+      ctx.clearRect(0, 0, game.width, game.height);
+
+      // Ziemia.
+      ctx.fillStyle = '#7dbb4b';
+      ctx.fillRect(0, game.groundY, game.width, game.height - game.groundY);
+
+      // Ciemniejszy pasek ziemi dla kontrastu.
+      ctx.fillStyle = '#5d8f36';
+      ctx.fillRect(0, game.groundY, game.width, 8);
+
+      // Proste wzgórza.
+      ctx.fillStyle = 'rgba(60, 120, 40, 0.35)';
+      for (let i = 0; i < 5; i++) {
+        const w = game.width * 0.22;
+        const x = (i * game.width * 0.22) - 40;
+        const h = 36 + (i % 2) * 18;
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.5, game.groundY + 10, w, h, 0, Math.PI, 2 * Math.PI);
+        ctx.fill();
+      }
+
+      // Chmury przesuwane sinusoidą czasu.
+      const t = performance.now() * 0.00016;
+      drawCloud(game.width * 0.2 + Math.sin(t) * 25, game.height * 0.18, 0.95);
+      drawCloud(game.width * 0.55 + Math.cos(t * 0.8) * 30, game.height * 0.12, 1.15);
+      drawCloud(game.width * 0.82 + Math.sin(t * 1.2) * 20, game.height * 0.23, 0.82);
+    }
+
+    function drawCloud(x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.beginPath();
+      ctx.arc(-30, 0, 18, 0, Math.PI * 2);
+      ctx.arc(-8, -8, 24, 0, Math.PI * 2);
+      ctx.arc(22, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCannon() {
+      const x = game.cannon.x;
+      const y = game.cannon.y;
+      const angle = game.cannon.angleRad || (43 * Math.PI / 180);
+
+      // Podstawa armaty (koło + stojak).
+      ctx.fillStyle = '#2d3142';
+      ctx.beginPath();
+      ctx.arc(x, y - 12, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#4f5d75';
+      ctx.fillRect(x - 30, y - 8, 60, 14);
+
+      // Lufa.
+      ctx.save();
+      ctx.translate(x, y - 12);
+      ctx.rotate(-angle);
+      ctx.fillStyle = '#1b263b';
+      const bl = game.cannon.barrelLength;
+      ctx.fillRect(0, -8, bl, 16);
+      ctx.fillStyle = '#0d1b2a';
+      ctx.fillRect(bl - 7, -10, 10, 20);
+      ctx.restore();
+    }
+
+    function drawTarget() {
+      const { x, y, radius } = game.target;
+
+      // Słupek celu.
+      ctx.fillStyle = '#6d4c41';
+      ctx.fillRect(x - 3, y - 64, 6, 64);
+
+      // Tarcza celu: 3 pierścienie.
+      const rings = [radius, radius * 0.65, radius * 0.32];
+      const colors = ['#f94144', '#f9c74f', '#ffffff'];
+      for (let i = 0; i < rings.length; i++) {
+        ctx.beginPath();
+        ctx.fillStyle = colors[i];
+        ctx.arc(x, y - 64, rings[i], 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Delikatne pulsowanie celu (feedback wizualny).
+      const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.03;
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y - 64, radius * pulse * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function drawProjectile() {
+      if (!game.projectile.active) return;
+      ctx.beginPath();
+      ctx.fillStyle = '#222';
+      ctx.arc(game.projectile.x, game.projectile.y, game.projectile.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Smuga ruchu.
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(20,20,20,0.28)';
+      ctx.lineWidth = 3;
+      ctx.moveTo(game.projectile.x, game.projectile.y);
+      ctx.lineTo(
+        game.projectile.x - game.projectile.vx * 0.035,
+        game.projectile.y - game.projectile.vy * 0.035
+      );
+      ctx.stroke();
+    }
+
+    function drawAimGuide() {
+      if (game.projectile.active || game.gameOver) return;
+
+      // Prosty podgląd kierunku strzału przy aktualnej mocy.
+      const baseAngle = 40 + (1 - clamp(game.chargePower01, 0.08, 1)) * 16;
+      const angle = baseAngle * Math.PI / 180;
+      const startX = game.cannon.x;
+      const startY = game.cannon.y - 12;
+      const len = game.cannon.barrelLength + 26;
+
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(startX + Math.cos(angle) * len, startY - Math.sin(angle) * len);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    let lastTs = performance.now();
+    function frame(ts) {
+      const dt = Math.min((ts - lastTs) / 1000, 0.033);
+      lastTs = ts;
+
+      update(dt, ts);
+      drawBackground();
+      drawTarget();
+      drawCannon();
+      drawAimGuide();
+      drawProjectile();
+
+      requestAnimationFrame(frame);
+    }
+
+    // === Obsługa sterowania: mobile + desktop ===
+
+    // Dotyk / mysz na przycisku.
+    chargeBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      startCharge();
+    });
+
+    chargeBtn.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      releaseCharge();
+    });
+
+    chargeBtn.addEventListener('pointercancel', releaseCharge);
+    chargeBtn.addEventListener('pointerleave', (e) => {
+      // Na desktopie użytkownik może zjechać kursorem poza przycisk.
+      if (e.pointerType === 'mouse') releaseCharge();
+    });
+
+    // Spacebar działa identycznie jak przycisk.
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) startCharge();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        releaseCharge();
+      }
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+    window.addEventListener('resize', resizeCanvas);
+
+    // Start gry.
+    resizeCanvas();
+    resetGame();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
